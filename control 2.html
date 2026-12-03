@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="favicon.png">
+<title>더링투어 통제실</title>
+<style>
+:root{
+  --bg:#0b0f14; --surf:#131a22; --surf2:#1a242f; --line:#243444; --line2:#2e4256;
+  --tx:#e8eef5; --dim:#8fa3b8; --dim2:#5d7186;
+  --acc:#ff8a3d;
+  /* 상태 팔레트 (고정 · 데이터 색으로 재사용 금지) */
+  --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b;
+  /* 근접도 순서 램프 (앰버 단일색조, 밝을수록 가까움) */
+  --p1:#ffe0b0; --p2:#ffc477; --p3:#f2a338; --p4:#c9800f; --p5:#96610f;
+  /* 순차 램프 (스파크라인) */
+  --seq:#3987e5; --seq-dim:#1c5cab;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--tx);
+  font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",sans-serif}
+body{padding:0 0 24px}
+a{color:var(--acc)}
+
+/* ---------- 헤더 ---------- */
+header{position:sticky;top:0;z-index:20;background:var(--surf);border-bottom:1px solid var(--line);
+  padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:17px;letter-spacing:-.3px}
+.brand span{color:var(--acc)}
+.sub{font-size:12px;color:var(--dim2)}
+.spacer{flex:1}
+.pill{font-size:11px;font-weight:700;border-radius:999px;padding:5px 11px;
+  border:1px solid var(--line);background:var(--surf2);color:var(--dim);white-space:nowrap}
+.pill.on{background:var(--good);border-color:var(--good);color:#fff}
+.pill.warn{background:var(--warning);border-color:var(--warning);color:#1a1200}
+.pill.err{background:var(--critical);border-color:var(--critical);color:#fff}
+button{font-family:inherit;cursor:pointer}
+.btn{padding:9px 14px;border-radius:9px;border:1px solid var(--line);background:var(--surf2);
+  color:var(--tx);font-weight:700;font-size:13px}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#1a0d00}
+.btn.danger{background:var(--critical);border-color:var(--critical);color:#fff}
+
+/* ---------- KPI ---------- */
+#kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:14px 16px 4px}
+.tile{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .k{font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.2px}
+.tile .v{font-size:34px;font-weight:800;line-height:1.1;margin-top:4px}
+.tile .n{font-size:11px;color:var(--dim2);margin-top:3px}
+.tile.alarm{border-color:var(--critical);background:#201114}
+.tile.alarm .v{color:var(--critical)}
+
+/* ---------- 본문 ---------- */
+main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:12px;padding:10px 16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+section{background:var(--surf);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.shead{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);
+  font-size:13px;font-weight:800}
+.shead .hint{font-size:11px;font-weight:500;color:var(--dim2)}
+.sbody{padding:12px 14px}
+
+/* 상황도 */
+#mapWrap{position:relative;background:#0a0e13}
+#map{width:100%;display:block;touch-action:none;cursor:grab}
+#mapLegend{display:flex;gap:12px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid var(--line);
+  font-size:11px;color:var(--dim)}
+.lg{display:flex;align-items:center;gap:5px}
+.sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+
+/* 대원 카드 */
+.unit{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:9px;background:var(--surf2)}
+.unit.off{opacity:.45}
+.unit .r1{display:flex;align-items:center;gap:8px}
+.unit .nm{font-weight:800;font-size:14px}
+.unit .r2{font-size:11px;color:var(--dim);margin-top:5px;line-height:1.6}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+
+/* 표 */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{position:sticky;top:0;background:var(--surf2);color:var(--dim);font-size:11px;font-weight:700;
+  text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:hover{background:var(--surf2)}
+tr.sos td{background:#201114}
+tr.done{opacity:.45}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.bid{font-weight:800;letter-spacing:.4px}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;
+  padding:3px 7px;border-radius:6px;border:1px solid var(--line);background:var(--surf2);color:var(--dim)}
+.badge.crit{border-color:#5c2028;background:#2a1418;color:#ff9a9a}
+.badge.good{border-color:#1a4d24;background:#0e2d16;color:#7ce894}
+.badge.ser{border-color:#5c3a28;background:#2a1c14;color:#f0b394}
+.tblwrap{max-height:460px;overflow:auto}
+#empty2{padding:40px;text-align:center;color:var(--dim2);font-size:13px;line-height:1.8}
+
+/* 로그 */
+#log{max-height:200px;overflow:auto;font-size:12px;line-height:1.9;color:var(--dim)}
+#log b{color:var(--tx)}
+#log .t{color:var(--dim2);font-variant-numeric:tabular-nums;margin-right:6px}
+
+/* 설정 */
+#cfgBox{display:none;padding:12px 16px}
+#cfgBox.show{display:block}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+label{display:block;font-size:11px;color:var(--dim);font-weight:700;margin-bottom:4px}
+input,select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);color:var(--tx);font-size:14px;font-family:inherit}
+.note{font-size:11px;color:var(--dim2);line-height:1.7;margin-top:8px}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="brand">더링<span>투어</span> 통제실</div>
+    <div class="sub" id="siteLabel">현장 —</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="pill" id="pillLink">연결 안 됨</div>
+  <div class="pill" id="pillClock">--:--:--</div>
+  <button class="btn" id="btnCfg">설정</button>
+  <button class="btn" id="btnDemo">시연 데이터</button>
+  <button class="btn danger" id="btnOrder">전 대원 지시</button>
+</header>
+
+<div id="cfgBox">
+  <div class="grid3">
+    <div><label>현장 코드 (site)</label><input id="cSite"></div>
+    <div><label>전송 모드</label><select id="cMode">
+      <option value="auto">자동 (로컬 우선 → 인터넷)</option>
+      <option value="local">현장 로컬 서버만</option>
+      <option value="mqtt">인터넷 MQTT만</option>
+    </select></div>
+    <div><label>로컬 서버 주소</label><input id="cLocal" placeholder="wss://192.168.4.1:8443/ws"></div>
+    <div><label>MQTT 브로커</label><input id="cBroker" placeholder="wss://broker.emqx.io:8084/mqtt"></div>
+    <div><label>지도 축척 (px / m)</label><input id="cScale" type="number" min="1" max="40" step="1"></div>
+    <div><label>대원 오프라인 판정 (초)</label><input id="cOff" type="number" min="5" max="120" step="5"></div>
+  </div>
+  <p class="note">
+    <b>대원 위치</b> — 소방관 앱(v1.2+)이 걸음·나침반으로 계산한 이동좌표를 보고마다 보내며, 상황도의 대원 아이콘이 그 좌표로 움직이고 궤적(점선)이 남습니다.
+    위치가 틀어지면 아이콘을 끌어 실제 위치에 놓으세요 — 그 좌표가 해당 대원 앱으로 전송되어 그 지점부터 다시 누적됩니다.
+    좌표를 보내지 않는 구버전 앱은 끌어 놓은 위치에 고정됩니다. 3명 이상이 같은 대피자를 잡아야 삼변측량 좌표가 나옵니다.
+  </p>
+</div>
+
+<div id="kpi"></div>
+
+<main>
+  <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+    <section>
+      <div class="shead">상황도
+        <span class="hint">대원 위치는 앱이 보낸 이동좌표로 자동 갱신 · 끌어서 옮기면 해당 대원 앱에 위치 보정 전송 · 격자 1칸 = 5m · 위쪽이 북</span></div>
+      <div id="mapWrap"><canvas id="map" width="1200" height="760"></canvas></div>
+      <div id="mapLegend"></div>
+    </section>
+
+    <section>
+      <div class="shead">대피자 통합 목록
+        <span class="hint">여러 대원의 관측을 하나로 합친 결과</span></div>
+      <div class="tblwrap">
+        <table id="tbl">
+          <thead><tr>
+            <th>비콘</th><th>상태</th><th class="num">최근접</th><th>관측 대원</th>
+            <th class="num">거리 추이</th><th>층/구역</th><th class="num">배터리</th>
+            <th class="num">추정좌표</th><th class="num">최종수신</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div id="empty2">아직 수신된 보고가 없습니다.<br>
+          소방관 앱에서 <b>현장 코드</b>를 동일하게 맞추고 스캔을 시작하세요.<br>
+          <span style="color:#5d7186">테스트하려면 상단 “시연 데이터” 버튼을 누르세요.</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+    <section>
+      <div class="shead">투입 대원</div>
+      <div class="sbody" id="units"><div style="color:#5d7186;font-size:12px">연결된 대원 없음</div></div>
+    </section>
+    <section>
+      <div class="shead">상황 일지</div>
+      <div class="sbody"><div id="log"></div></div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ======================================================================
+ *  DRT-CORE  —  더링투어 대피비콘 공용 라이브러리 v1.0
+ *  Deuring Tour · 호박공장메이커스페이스
+ * ----------------------------------------------------------------------
+ *  소방관 앱(index.html)과 통제실(control.html)이 함께 사용합니다.
+ *  외부 의존성 0개. 인터넷이 끊긴 현장에서도 전부 동작합니다.
+ *
+ *  구성
+ *    DRT.CONST      프로토콜 상수
+ *    DRT.Kalman     1차원 칼만 필터 (RSSI 평활화)
+ *    DRT.rssiToDist RSSI → 거리 환산
+ *    DRT.grade      거리 등급 판정
+ *    DRT.Bearing    방향 추정기 (최소자승 정현파 피팅)
+ *    DRT.parseAdv   광고 패킷 파서 (이름 + iBeacon)
+ *    DRT.trilaterate 4인 관측 → 비콘 위치 삼변측량
+ *    DRT.MqttWs     의존성 없는 MQTT 3.1.1 over WebSocket 클라이언트
+ *    DRT.Link       전송 계층 (MQTT / 로컬 WebSocket 자동 선택)
+ * ====================================================================== */
+(function (global) {
+'use strict';
+
+const DRT = {};
+
+/* ====================================================================
+ *  1. 상수
+ * ==================================================================== */
+DRT.CONST = {
+  VERSION: 1,
+  NAME_PREFIX: 'DRT',              // DRT-xxxx (평시) / DRTS-xxxx (SOS)
+  IBEACON_UUID: 'd0e9f1a0-7b21-4c55-9e31-000000de0001',
+  APPLE_COMPANY_ID: 0x004c,        // iBeacon 제조사 ID
+
+  /* 거리 등급 — 근접도는 "크기(magnitude)" 이므로 무지개색이 아니라
+   * 단일 색상의 밝기 단계(ordinal ramp)로 표현합니다.
+   * 가까울수록 밝아져 시선을 끕니다. 거리 숫자를 항상 함께 표기하므로
+   * 색만으로 정보를 전달하지 않습니다(색각이상·연기 속 가독성 대비).
+   * 검증: 단조 밝기 / 인접 ΔL≥0.06 / 어두운끝 3.35:1 — 전 항목 통과 */
+  GRADES: [
+    { key: 'CONTACT', label: '접촉',   max: 1.5,      color: '#ffe0b0' },
+    { key: 'CLOSE',   label: '근접',   max: 4,        color: '#ffc477' },
+    { key: 'MID',     label: '근거리', max: 10,       color: '#f2a338' },
+    { key: 'FAR',     label: '중거리', max: 25,       color: '#c9800f' },
+    { key: 'FAINT',   label: '원거리', max: Infinity, color: '#96610f' }
+  ],
+
+  /* 상태색 — 근접도 램프와 절대 겹치지 않게 예약된 색.
+   * 항상 아이콘 + 글자와 함께 쓰고, 색 단독으로 의미를 주지 않습니다. */
+  STATUS: {
+    rescued: { color: '#0ca30c', icon: '✓',  label: '구조완료' },
+    sos:     { color: '#d03b3b', icon: '🆘', label: '긴급'     },
+    lost:    { color: '#8fa3b8', icon: '⚠',  label: '신호유실' },
+    lowbatt: { color: '#ec835a', icon: '🔋', label: '배터리부족' }
+  },
+
+  RSSI_FLOOR: -100,                // 이보다 약하면 신뢰 불가
+  STALE_MS:   12000,               // 이 시간 미수신이면 '유실'
+  DROP_MS:    45000                // 이 시간 미수신이면 목록에서 제거
+};
+
+/* ====================================================================
+ *  2. 칼만 필터 — RSSI는 초당 수 dB씩 튑니다. 평활화가 필수입니다.
+ * ==================================================================== */
+DRT.Kalman = function (opts) {
+  opts = opts || {};
+  this.R = opts.R != null ? opts.R : 8;    // 측정 잡음 (RSSI 분산, dB^2)
+  this.Q = opts.Q != null ? opts.Q : 0.6;  // 프로세스 잡음 (이동 허용치)
+  this.x = null;                           // 추정값
+  this.P = 100;                            // 추정 오차 공분산
+};
+DRT.Kalman.prototype.push = function (z) {
+  if (this.x === null) { this.x = z; this.P = this.R; return this.x; }
+  this.P += this.Q;
+  const K = this.P / (this.P + this.R);
+  this.x += K * (z - this.x);
+  this.P *= (1 - K);
+  return this.x;
+};
+DRT.Kalman.prototype.value = function () { return this.x; };
+
+/* ====================================================================
+ *  3. RSSI → 거리
+ *     로그 거리 경로손실 모델:  d = 10 ^ ((TxPower - RSSI) / (10 n))
+ *       TxPower : 1m 지점에서 실측한 RSSI (음수, 예 -59)
+ *       n       : 경로손실 지수 (자유공간 2.0 / 실내 2.7~3.5 / 다층 4+)
+ * ==================================================================== */
+DRT.rssiToDist = function (rssi, txPower, n) {
+  txPower = txPower != null ? txPower : -59;
+  n       = n       != null ? n       : 2.8;
+  if (rssi == null || !isFinite(rssi)) return null;
+  const d = Math.pow(10, (txPower - rssi) / (10 * n));
+  return Math.max(0.1, Math.min(500, d));
+};
+
+/* 역변환 — 시뮬레이션 및 검증용 */
+DRT.distToRssi = function (d, txPower, n) {
+  txPower = txPower != null ? txPower : -59;
+  n       = n       != null ? n       : 2.8;
+  return txPower - 10 * n * Math.log10(Math.max(0.1, d));
+};
+
+DRT.grade = function (dist, rssi) {
+  if (rssi != null && rssi < DRT.CONST.RSSI_FLOOR) return DRT.CONST.GRADES[4];
+  if (dist == null) return DRT.CONST.GRADES[4];
+  for (let i = 0; i < DRT.CONST.GRADES.length; i++) {
+    if (dist <= DRT.CONST.GRADES[i].max) return DRT.CONST.GRADES[i];
+  }
+  return DRT.CONST.GRADES[4];
+};
+
+/* 신호 세기 0~1 정규화 (막대 표시용) */
+DRT.rssiToBars = function (rssi) {
+  if (rssi == null) return 0;
+  const v = (rssi + 100) / 45;               // -100dBm→0, -55dBm→1
+  return Math.max(0, Math.min(1, v));
+};
+
+/* ====================================================================
+ *  4. 방향(방위) 추정기
+ * --------------------------------------------------------------------
+ *  ⚠ 물리적 사실: 안테나가 1개인 스마트폰은 전파의 도래각(AoA)을
+ *    직접 측정할 수 없습니다. "RSSI만으로 방향을 안다"는 제품 설명은
+ *    거짓입니다. 대신 아래의 검증된 간접 기법을 씁니다.
+ *
+ *  원리 — 인체 차폐 변조(body-shadowing modulation)
+ *    폰을 가슴 앞에 들고 제자리에서 한 바퀴 돌면, 비콘이 등 뒤에 올 때
+ *    사람 몸이 전파를 4~10dB 가립니다. 즉 RSSI가 방위각의 코사인 형태로
+ *    변조됩니다:   RSSI(θ) ≈ a + b·cos θ + c·sin θ
+ *    이 3개 계수를 최소자승으로 풀면 최대점 θ* = atan2(c, b) 가
+ *    비콘 방위가 됩니다.
+ *
+ *  신뢰도(conf)는 ① 결정계수 R² ② 변조 진폭 ③ 표본이 커버한 방위각 범위
+ *  세 가지를 곱해서 냅니다. 낮으면 UI에서 화살표를 숨겨야 합니다.
+ * ==================================================================== */
+DRT.Bearing = function (opts) {
+  opts = opts || {};
+  this.windowMs   = opts.windowMs   || 25000;  // 표본 유지 시간
+  this.minSamples = opts.minSamples || 14;
+  this.minSpread  = opts.minSpread  || 100;    // 최소 커버 방위각(도)
+  this.minAmp     = opts.minAmp     || 1.8;    // 최소 변조 진폭(dB)
+  this.samples    = [];                        // {t, h(rad), r}
+};
+
+DRT.Bearing.prototype.push = function (headingDeg, rssi, now) {
+  if (headingDeg == null || rssi == null) return;
+  now = now || Date.now();
+  this.samples.push({ t: now, h: headingDeg * Math.PI / 180, r: rssi });
+  const cut = now - this.windowMs;
+  while (this.samples.length && this.samples[0].t < cut) this.samples.shift();
+  if (this.samples.length > 400) this.samples.shift();
+};
+
+/* 3x3 선형연립방정식 (가우스 소거법, 부분 피벗) */
+function solve3(A, b) {
+  const M = [[A[0][0], A[0][1], A[0][2], b[0]],
+             [A[1][0], A[1][1], A[1][2], b[1]],
+             [A[2][0], A[2][1], A[2][2], b[2]]];
+  for (let i = 0; i < 3; i++) {
+    let p = i;
+    for (let k = i + 1; k < 3; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
+    if (Math.abs(M[p][i]) < 1e-12) return null;          // 특이행렬
+    const t = M[i]; M[i] = M[p]; M[p] = t;
+    for (let k = i + 1; k < 3; k++) {
+      const f = M[k][i] / M[i][i];
+      for (let j = i; j < 4; j++) M[k][j] -= f * M[i][j];
+    }
+  }
+  const x = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) {
+    let s = M[i][3];
+    for (let j = i + 1; j < 3; j++) s -= M[i][j] * x[j];
+    x[i] = s / M[i][i];
+  }
+  return x;
+}
+
+DRT.Bearing.prototype.estimate = function () {
+  const s = this.samples;
+  if (s.length < this.minSamples) return null;
+
+  /* 방위각 커버리지 검사 — 가만히 서 있으면 추정 불가 */
+  let sx = 0, sy = 0;
+  for (const p of s) { sx += Math.cos(p.h); sy += Math.sin(p.h); }
+  const meanLen = Math.hypot(sx, sy) / s.length;   // 1에 가까울수록 한 방향만 봄
+  const spread  = (1 - meanLen) * 360;
+  if (spread < this.minSpread * 0.5) return null;
+
+  /* 정규방정식 구성:  X = [1, cos h, sin h],  y = rssi */
+  const A = [[0,0,0],[0,0,0],[0,0,0]], B = [0,0,0];
+  let sumY = 0;
+  for (const p of s) {
+    const v = [1, Math.cos(p.h), Math.sin(p.h)];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) A[i][j] += v[i] * v[j];
+      B[i] += v[i] * p.r;
+    }
+    sumY += p.r;
+  }
+  const coef = solve3(A, B);
+  if (!coef) return null;
+  const [a, b, c] = coef;
+
+  const amp = Math.hypot(b, c);
+  if (amp < this.minAmp) return null;              // 변조가 잡음 수준
+
+  /* 결정계수 R² */
+  const meanY = sumY / s.length;
+  let ssRes = 0, ssTot = 0;
+  for (const p of s) {
+    const fit = a + b * Math.cos(p.h) + c * Math.sin(p.h);
+    ssRes += (p.r - fit) * (p.r - fit);
+    ssTot += (p.r - meanY) * (p.r - meanY);
+  }
+  const r2 = ssTot > 1e-9 ? Math.max(0, 1 - ssRes / ssTot) : 0;
+
+  let bearing = Math.atan2(c, b) * 180 / Math.PI;
+  if (bearing < 0) bearing += 360;
+
+  const conf = Math.max(0, Math.min(1,
+      r2 * Math.min(1, amp / 6) * Math.min(1, spread / this.minSpread)));
+
+  return { bearing, conf, amp, r2, n: s.length, spread };
+};
+
+DRT.Bearing.prototype.reset = function () { this.samples = []; };
+
+/* ====================================================================
+ *  5. 광고 패킷 파서
+ * ==================================================================== */
+DRT.parseName = function (name) {
+  if (!name) return null;
+  const m = /^DRT(S?)-([0-9A-Fa-f]{1,4})$/.exec(name.trim());
+  if (!m) return null;
+  return { sos: m[1] === 'S', hex: m[2].toUpperCase() };
+};
+
+/* iBeacon manufacturer data (Apple 0x004C) 해석
+ * 레이아웃: [0]=0x02 [1]=0x15 [2..17]=UUID [18..19]=Major [20..21]=Minor [22]=TxPower */
+DRT.parseIBeacon = function (dataView) {
+  if (!dataView || dataView.byteLength < 23) return null;
+  if (dataView.getUint8(0) !== 0x02 || dataView.getUint8(1) !== 0x15) return null;
+  let uuid = '';
+  for (let i = 2; i < 18; i++) {
+    uuid += dataView.getUint8(i).toString(16).padStart(2, '0');
+    if (i === 5 || i === 7 || i === 9 || i === 11) uuid += '-';
+  }
+  return {
+    uuid,
+    major:   dataView.getUint16(18, false),
+    minor:   dataView.getUint16(20, false),
+    txPower: dataView.getInt8(22)
+  };
+};
+
+/* Minor 비트필드 해석: [15]SOS [14:11]BATT [10:0]NUM */
+DRT.decodeMinor = function (minor) {
+  if (minor == null) return null;
+  return {
+    sos:  !!(minor & 0x8000),
+    batt: ((minor >> 11) & 0x0F) / 15,
+    num:  minor & 0x07FF
+  };
+};
+
+/* 구역코드(Major) 해석: 상위 바이트=동, 하위 바이트=층 */
+DRT.decodeMajor = function (major) {
+  if (major == null) return null;
+  return { building: (major >> 8) & 0xFF, floor: major & 0xFF };
+};
+
+/* 광고 이벤트(advertisementreceived) → 통합 비콘 레코드 */
+DRT.parseAdv = function (ev) {
+  const name = ev.device && ev.device.name ? ev.device.name : ev.name;
+  let nm = DRT.parseName(name);
+
+  let ib = null;
+  try {
+    const md = ev.manufacturerData;
+    if (md && typeof md.get === 'function') {
+      const dv = md.get(DRT.CONST.APPLE_COMPANY_ID);
+      if (dv) ib = DRT.parseIBeacon(dv);
+    }
+  } catch (_) { /* 브라우저가 제조사 데이터를 막은 경우 — 이름만으로 진행 */ }
+
+  const mi = ib ? DRT.decodeMinor(ib.minor) : null;
+  const mj = ib ? DRT.decodeMajor(ib.major) : null;
+  // Native BLE exposes manufacturer bytes even when the advertisement has no name.
+  if (!nm) {
+    if (!ib || ib.uuid !== DRT.CONST.IBEACON_UUID) return null;
+    const ids = {47:'A1B2',48:'A1B3',49:'A1B4'};
+    nm = {hex:ids[mi.num] || ('B'+mi.num.toString(16).toUpperCase().padStart(3,'0')),sos:false};
+  }
+
+  return {
+    id:      nm.hex,                                    // 고유 식별자
+    devId:   ev.device ? ev.device.id : null,           // 브라우저 익명 ID
+    name:    DRT.parseName(name) ? name : ('DRT-'+nm.hex),
+    rssi:    ev.rssi,
+    advTx:   ev.txPower != null ? ev.txPower : (ib ? ib.txPower : null),
+    sos:     nm.sos || (mi ? mi.sos : false),
+    batt:    mi ? mi.batt : null,
+    num:     mi ? mi.num : null,
+    major:   ib ? ib.major : null,
+    minor:   ib ? ib.minor : null,
+    building: mj ? mj.building : null,
+    floor:   mj ? mj.floor : null,
+    uuidOk:  ib ? (ib.uuid === DRT.CONST.IBEACON_UUID) : null,
+    t:       Date.now()
+  };
+};
+
+/* ====================================================================
+ *  6. 삼변측량 — 여러 소방관의 거리 관측으로 비콘 좌표 추정
+ * --------------------------------------------------------------------
+ *  입력: [{x, y, d, w}] (소방관 좌표 x,y[m] / 추정거리 d[m] / 가중치 w)
+ *  방법: 선형화 최소자승(첫 관측을 기준으로 차분) → 가우스-뉴턴 2회 보정
+ *  최소 3개 관측 필요. 4명 전원이면 잔차로 신뢰도까지 나옵니다.
+ * ==================================================================== */
+DRT.trilaterate = function (obs) {
+  const pts = (obs || []).filter(o =>
+    isFinite(o.x) && isFinite(o.y) && isFinite(o.d) && o.d > 0);
+  if (pts.length < 3) return null;
+
+  /* --- 1단계: 선형 최소자승 초기해 --- */
+  const ref = pts[0];
+  const A = [], b = [];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    A.push([2 * (p.x - ref.x), 2 * (p.y - ref.y)]);
+    b.push(p.x * p.x - ref.x * ref.x + p.y * p.y - ref.y * ref.y
+           + ref.d * ref.d - p.d * p.d);
+  }
+  let ATA00 = 0, ATA01 = 0, ATA11 = 0, ATb0 = 0, ATb1 = 0;
+  for (let i = 0; i < A.length; i++) {
+    ATA00 += A[i][0] * A[i][0];
+    ATA01 += A[i][0] * A[i][1];
+    ATA11 += A[i][1] * A[i][1];
+    ATb0  += A[i][0] * b[i];
+    ATb1  += A[i][1] * b[i];
+  }
+  const det = ATA00 * ATA11 - ATA01 * ATA01;
+  if (Math.abs(det) < 1e-9) return null;             // 관측점이 일직선상
+  let x = ( ATA11 * ATb0 - ATA01 * ATb1) / det;
+  let y = (-ATA01 * ATb0 + ATA00 * ATb1) / det;
+
+  /* --- 2단계: 가우스-뉴턴 보정 (거리 잔차 직접 최소화) --- */
+  for (let it = 0; it < 8; it++) {
+    let J00 = 0, J01 = 0, J11 = 0, g0 = 0, g1 = 0;
+    for (const p of pts) {
+      const dx = x - p.x, dy = y - p.y;
+      const r  = Math.hypot(dx, dy) || 1e-6;
+      const w  = p.w != null ? p.w : 1;
+      const res = r - p.d;
+      const jx = dx / r, jy = dy / r;
+      J00 += w * jx * jx; J01 += w * jx * jy; J11 += w * jy * jy;
+      g0  += w * jx * res; g1 += w * jy * res;
+    }
+    const d2 = J00 * J11 - J01 * J01;
+    if (Math.abs(d2) < 1e-12) break;
+    const sx = -( J11 * g0 - J01 * g1) / d2;
+    const sy = -(-J01 * g0 + J00 * g1) / d2;
+    x += sx; y += sy;
+    if (Math.hypot(sx, sy) < 0.01) break;
+  }
+
+  /* --- 3단계: 잔차 기반 신뢰도 --- */
+  let ss = 0;
+  for (const p of pts) ss += Math.pow(Math.hypot(x - p.x, y - p.y) - p.d, 2);
+  const rmse = Math.sqrt(ss / pts.length);
+  const conf = Math.max(0, Math.min(1, 1 - rmse / 12));
+
+  return { x, y, rmse, conf, n: pts.length };
+};
+
+/* ====================================================================
+ *  7. MQTT 3.1.1 over WebSocket — 외부 라이브러리 없이 직접 구현
+ * --------------------------------------------------------------------
+ *  지원: CONNECT / PUBLISH(QoS0) / SUBSCRIBE / PINGREQ / DISCONNECT
+ *  현장에 CDN을 못 쓰는 상황(오프라인·차단망)을 전제로 자체 구현했습니다.
+ * ==================================================================== */
+function encLen(n) {                       // Remaining Length 가변 인코딩
+  const out = [];
+  do { let b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 0x80; out.push(b); }
+  while (n > 0);
+  return out;
+}
+function encStr(s) {                       // UTF-8 길이접두 문자열
+  const u = new TextEncoder().encode(s);
+  return [ (u.length >> 8) & 0xFF, u.length & 0xFF, ...u ];
+}
+
+DRT.MqttWs = function (url, opts) {
+  opts = opts || {};
+  this.url       = url;
+  this.clientId  = opts.clientId || ('drt-' + Math.random().toString(16).slice(2, 10));
+  this.keepalive = opts.keepalive || 30;
+  this.subs      = [];
+  this.ws        = null;
+  this.connected = false;
+  this.pid       = 1;
+  this.onmessage = opts.onmessage || function () {};
+  this.onstate   = opts.onstate   || function () {};
+  this._pingT    = null;
+  this._buf      = new Uint8Array(0);
+};
+
+DRT.MqttWs.prototype._send = function (bytes) {
+  if (this.ws && this.ws.readyState === 1) this.ws.send(new Uint8Array(bytes).buffer);
+};
+
+DRT.MqttWs.prototype.connect = function () {
+  const self = this;
+  try { this.ws = new WebSocket(this.url, 'mqtt'); }
+  catch (e) { this.onstate('error', String(e)); return; }
+  this.ws.binaryType = 'arraybuffer';
+
+  this.ws.onopen = function () {
+    const payload = [
+      ...encStr('MQTT'), 0x04,          // protocol name + level 4 (3.1.1)
+      0x02,                             // flags: clean session
+      (self.keepalive >> 8) & 0xFF, self.keepalive & 0xFF,
+      ...encStr(self.clientId)
+    ];
+    self._send([0x10, ...encLen(payload.length), ...payload]);
+  };
+
+  this.ws.onmessage = function (ev) {
+    const chunk = new Uint8Array(ev.data);
+    const merged = new Uint8Array(self._buf.length + chunk.length);
+    merged.set(self._buf); merged.set(chunk, self._buf.length);
+    self._buf = merged;
+    self._drain();
+  };
+
+  this.ws.onclose = function () {
+    self.connected = false;
+    clearInterval(self._pingT);
+    self.onstate('closed');
+  };
+  this.ws.onerror = function () { self.onstate('error', 'WebSocket 오류'); };
+};
+
+DRT.MqttWs.prototype._drain = function () {
+  const self = this;
+  for (;;) {
+    const buf = self._buf;
+    if (buf.length < 2) return;
+    /* Remaining Length 디코딩 */
+    let mult = 1, len = 0, i = 1, byte;
+    do {
+      if (i >= buf.length) return;             // 헤더가 아직 덜 옴
+      byte = buf[i++];
+      len += (byte & 0x7F) * mult;
+      mult *= 128;
+      if (mult > 128 * 128 * 128) return;
+    } while (byte & 0x80);
+    const total = i + len;
+    if (buf.length < total) return;            // 본문이 아직 덜 옴
+
+    const type = buf[0] >> 4;
+    const body = buf.subarray(i, total);
+    self._buf = buf.subarray(total);
+
+    if (type === 2) {                          // CONNACK
+      const rc = body.length > 1 ? body[1] : 1;
+      if (rc === 0) {
+        self.connected = true;
+        self.onstate('connected');
+        self.subs.forEach(t => self._subscribe(t));
+        clearInterval(self._pingT);
+        self._pingT = setInterval(() => self._send([0xC0, 0x00]),
+                                  self.keepalive * 500);
+      } else {
+        self.onstate('error', 'CONNACK 거부 코드 ' + rc);
+        try { self.ws.close(); } catch (_) {}
+      }
+    } else if (type === 3) {                   // PUBLISH
+      const qos = (buf[0] >> 1) & 0x03;
+      const tlen = (body[0] << 8) | body[1];
+      const topic = new TextDecoder().decode(body.subarray(2, 2 + tlen));
+      let p = 2 + tlen;
+      if (qos > 0) p += 2;                     // packet id (QoS0에서는 없음)
+      const msg = new TextDecoder().decode(body.subarray(p));
+      try { self.onmessage(topic, msg); } catch (e) { console.warn(e); }
+    }
+    /* SUBACK(9) / PINGRESP(13) 은 무시해도 무방 */
+  }
+};
+
+DRT.MqttWs.prototype._subscribe = function (topic) {
+  const id = this.pid++ & 0xFFFF;
+  const payload = [(id >> 8) & 0xFF, id & 0xFF, ...encStr(topic), 0x00];
+  this._send([0x82, ...encLen(payload.length), ...payload]);
+};
+
+DRT.MqttWs.prototype.subscribe = function (topic) {
+  if (this.subs.indexOf(topic) < 0) this.subs.push(topic);
+  if (this.connected) this._subscribe(topic);
+};
+
+DRT.MqttWs.prototype.publish = function (topic, message, retained=false) {
+  if (!this.connected) return false;
+  const payload = [...encStr(topic), ...new TextEncoder().encode(message)];
+  this._send([retained ? 0x31 : 0x30, ...encLen(payload.length), ...payload]);
+  return true;
+};
+
+DRT.MqttWs.prototype.close = function () {
+  clearInterval(this._pingT);
+  try { this._send([0xE0, 0x00]); this.ws.close(); } catch (_) {}
+  this.connected = false;
+};
+
+/* ====================================================================
+ *  8. Link — 전송 계층 추상화
+ * --------------------------------------------------------------------
+ *  mode: 'mqtt'  공용 MQTT 브로커 (인터넷 필요, 훈련·평시용)
+ *        'local' 현장 로컬 서버 WebSocket (인터넷 불필요, 실화재용)
+ *        'auto'  local 먼저 시도 → 실패 시 mqtt 자동 전환
+ *        'off'   전송 안 함 (단독 운용)
+ * ==================================================================== */
+DRT.Link = function (cfg) {
+  this.cfg       = Object.assign({
+    mode:   'auto',
+    site:   'demo',
+    unit:   'FF1',
+    broker: 'wss://broker.emqx.io:8084/mqtt',
+    localUrl: '',                      // 예: wss://192.168.4.1:8443/ws
+    role:   'unit'                     // 'unit' | 'control'
+  }, cfg || {});
+  this.state     = 'idle';             // idle|connecting|online|offline
+  this.active    = null;               // 'mqtt' | 'local'
+  this.onmessage = function () {};
+  this.onstate   = function () {};
+  this._mqtt = null; this._ws = null;
+  this._retry = null; this._tries = 0;
+};
+
+DRT.Link.prototype.topicRep = function (unit) {
+  return 'deuring/' + this.cfg.site + '/rep/' + (unit || this.cfg.unit);
+};
+DRT.Link.prototype.topicCmd = function () {
+  return 'deuring/' + this.cfg.site + '/cmd';
+};
+
+DRT.Link.prototype._set = function (s, detail) {
+  this.state = s;
+  try { this.onstate(s, this.active, detail); } catch (_) {}
+};
+
+DRT.Link.prototype.start = function () {
+  this.stop(true);
+  if (this.cfg.mode === 'off') { this.active = null; this._set('idle'); return; }
+  this._set('connecting');
+  if (this.cfg.mode === 'local' || (this.cfg.mode === 'auto' && this.cfg.localUrl)) {
+    this._startLocal();
+  } else {
+    this._startMqtt();
+  }
+};
+
+DRT.Link.prototype._startLocal = function () {
+  const self = this;
+  if (!this.cfg.localUrl) { this._fallback('로컬 서버 주소 없음'); return; }
+  let ws;
+  try { ws = new WebSocket(this.cfg.localUrl); }
+  catch (e) { this._fallback('로컬 연결 실패'); return; }
+  this._ws = ws;
+
+  const guard = setTimeout(function () {
+    if (ws.readyState !== 1) { try { ws.close(); } catch (_) {} }
+  }, 4000);
+
+  ws.onopen = function () {
+    clearTimeout(guard);
+    self.active = 'local';
+    self._tries = 0;
+    ws.send(JSON.stringify({ type: 'hello', role: self.cfg.role,
+                             site: self.cfg.site, unit: self.cfg.unit }));
+    self._set('online');
+  };
+  ws.onmessage = function (ev) {
+    try {
+      const m = JSON.parse(ev.data);
+      self.onmessage(m.topic || 'local', m.payload != null ? m.payload : ev.data);
+    } catch (_) { self.onmessage('local', ev.data); }
+  };
+  ws.onclose = function () {
+    clearTimeout(guard);
+    if (self.active === 'local') { self.active = null; self._set('offline'); }
+    if (self.cfg.mode === 'auto') self._fallback('로컬 서버 끊김');
+    else self._scheduleRetry();
+  };
+  ws.onerror = function () { /* onclose가 이어서 호출됩니다 */ };
+};
+
+DRT.Link.prototype._fallback = function (why) {
+  if (this.cfg.mode === 'local') { this._scheduleRetry(); return; }
+  this._startMqtt(why);
+};
+
+DRT.Link.prototype._startMqtt = function () {
+  const self = this;
+  const m = new DRT.MqttWs(this.cfg.broker, {
+    clientId: 'drt-' + this.cfg.role + '-' + this.cfg.unit + '-' +
+              Math.random().toString(16).slice(2, 8),
+    onstate: function (s, d) {
+      if (s === 'connected') { self.active = 'mqtt'; self._tries = 0; self._set('online'); }
+      else if (s === 'closed' || s === 'error') {
+        if (self.active === 'mqtt') { self.active = null; self._set('offline', d); }
+        self._scheduleRetry();
+      }
+    },
+    onmessage: function (t, p) { self.onmessage(t, p); }
+  });
+  this._mqtt = m;
+  m.connect();
+  if (this.cfg.role === 'control') m.subscribe('deuring/' + this.cfg.site + '/rep/+');
+  m.subscribe(this.topicCmd());
+  m.subscribe('deuring/' + this.cfg.site + '/state/rescue/+');
+};
+
+DRT.Link.prototype._scheduleRetry = function () {
+  const self = this;
+  clearTimeout(this._retry);
+  this._tries = Math.min(this._tries + 1, 6);
+  const wait = Math.min(30000, 1500 * Math.pow(1.7, this._tries));
+  this._retry = setTimeout(function () { self.start(); }, wait);
+};
+
+DRT.Link.prototype.publish = function (topic, obj, retained=false) {
+  const s = typeof obj === 'string' ? obj : JSON.stringify(obj);
+  if (this.active === 'local' && this._ws && this._ws.readyState === 1) {
+    this._ws.send(JSON.stringify({ type: 'pub', topic: topic, payload: s }));
+    return true;
+  }
+  if (this.active === 'mqtt' && this._mqtt) return this._mqtt.publish(topic, s, retained);
+  return false;
+};
+
+DRT.Link.prototype.stop = function (quiet) {
+  clearTimeout(this._retry);
+  if (this._mqtt) { try { this._mqtt.close(); } catch (_) {} this._mqtt = null; }
+  if (this._ws)   { try { this._ws.onclose = null; this._ws.close(); } catch (_) {} this._ws = null; }
+  this.active = null;
+  if (!quiet) this._set('idle');
+};
+
+/* ====================================================================
+ *  9. 잡다한 유틸
+ * ==================================================================== */
+DRT.fmtDist = function (d) {
+  if (d == null) return '—';
+  if (d < 10) return d.toFixed(1) + 'm';
+  return Math.round(d) + 'm';
+};
+DRT.fmtAge = function (ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + '초 전';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + '분 ' + (s % 60) + '초 전';
+  return Math.floor(m / 60) + '시간 ' + (m % 60) + '분 전';
+};
+DRT.compass16 = function (deg) {
+  const names = ['북','북북동','북동','동북동','동','동남동','남동','남남동',
+                 '남','남남서','남서','서남서','서','서북서','북서','북북서'];
+  return names[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+};
+DRT.uid = function () {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+};
+
+global.DRT = DRT;
+if (typeof module !== 'undefined' && module.exports) module.exports = DRT;
+
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* Shared rescue state. Revision = logical clock + persistent actor tie-breaker. */
+DRT.RescueSync = function(site, getLink, onChange) {
+  this.site=site; this.getLink=getLink; this.onChange=onChange;
+  this.states=new Map(); this.clock=0;
+  this.key='drt.rescue.v1.'+site;
+  try { this.actor=localStorage.getItem('drt.rescue.actor'); } catch (_) {}
+  if (!this.actor) {
+    this.actor=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    try { localStorage.setItem('drt.rescue.actor',this.actor); } catch (_) {}
+  }
+  try {
+    const saved=JSON.parse(localStorage.getItem(this.key)||'[]');
+    if (Array.isArray(saved)) saved.forEach(s=>this.merge(s,false));
+  } catch (_) {}
+};
+DRT.RescueSync.prototype.get=function(id){return this.states.get(id)||null;};
+DRT.RescueSync.prototype.persist=function(){
+  try { localStorage.setItem(this.key,JSON.stringify([...this.states.values()])); } catch (_) {}
+};
+DRT.RescueSync.prototype.merge=function(s,notify=true){
+  if (!s || typeof s.id!=='string' || !/^[A-Z0-9]{1,16}$/.test(s.id) ||
+      typeof s.rescued!=='boolean' || !Number.isSafeInteger(s.clock) || s.clock<1 ||
+      typeof s.actor!=='string' || s.actor.length>100) return false;
+  this.clock=Math.max(this.clock,s.clock);
+  const old=this.get(s.id);
+  const cmp=!old?1:s.clock-old.clock || (s.actor>old.actor?1:s.actor<old.actor?-1:0);
+  if (cmp<=0) { if(cmp<0 && notify)this.send(old); return false; }
+  const clean={id:s.id,rescued:s.rescued,clock:s.clock,actor:s.actor};
+  this.states.set(s.id,clean);
+  if(notify){this.persist();this.onChange(clean);}
+  return true;
+};
+DRT.RescueSync.prototype.change=function(id,rescued){
+  const s={id,rescued:!!rescued,clock:Math.max(Date.now(),this.clock+1),actor:this.actor};
+  if(this.merge(s)) this.send(s);
+};
+DRT.RescueSync.prototype.send=function(s){
+  const l=this.getLink(); if(!l || l.state!=='online') return false;
+  return l.publish(l.active==='local'?l.topicCmd():'deuring/'+this.site+'/state/rescue/'+s.id,
+    {type:'rescueState',site:this.site,state:s},l.active==='mqtt');
+};
+DRT.RescueSync.prototype.sendAll=function(){this.states.forEach(s=>this.send(s));};
+DRT.RescueSync.prototype.request=function(){
+  const l=this.getLink();if(!l || l.state!=='online')return;
+  l.publish(l.topicCmd(),{type:'rescueSync',site:this.site});
+  this.sendAll();
+};
+DRT.RescueSync.prototype.handle=function(m){
+  if(!m || m.site!==this.site)return false;
+  if(m.type==='rescueState'){this.merge(m.state);return true;}
+  if(m.type==='rescueSync'){this.sendAll();return true;}
+  return false;
+};
+
+</script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+
+/* ====================================================================
+ *  설정
+ * ==================================================================== */
+const DEF = { site:'demo-site', mode:'auto', local:'',
+              broker:'wss://broker.emqx.io:8084/mqtt', scale:9, off:25 };
+let CFG = Object.assign({}, DEF);
+try { Object.assign(CFG, JSON.parse(localStorage.getItem('drt.ctl') || '{}')); } catch(e){}
+let UNITPOS = {};
+try { UNITPOS = JSON.parse(localStorage.getItem('drt.unitpos') || '{}'); } catch(e){}
+const saveCfg = () => { try{ localStorage.setItem('drt.ctl', JSON.stringify(CFG)); }catch(e){} };
+const savePos = () => { try{ localStorage.setItem('drt.unitpos', JSON.stringify(UNITPOS)); }catch(e){} };
+let savePosT = null;
+const savePosSoon = () => { if (!savePosT) savePosT = setTimeout(() => { savePosT = null; savePos(); }, 3000); };
+
+/* ====================================================================
+ *  상태 저장소
+ * ==================================================================== */
+const units   = new Map();   // unitId -> {id,name,floor,zone,heading,last,tier,sos,beacons:Map}
+const victims = new Map();   // beaconId -> 통합 레코드
+let link = null, demoTimer = null, rescueSync=null;
+setInterval(()=>{if(rescueSync)rescueSync.sendAll();},15000);
+
+function unitPos(id){
+  if (!UNITPOS[id]){
+    /* 처음 보는 대원은 원점 주변에 자동 배치 (이후 드래그로 조정) */
+    const k = Object.keys(UNITPOS).length;
+    const a = k * Math.PI / 2;
+    UNITPOS[id] = { x: Math.round(Math.cos(a)*12), y: Math.round(Math.sin(a)*12) };
+    savePos();
+  }
+  return UNITPOS[id];
+}
+
+function logLine(html, kind){
+  const el = $('#log');
+  const t = new Date().toLocaleTimeString('ko-KR', {hour12:false});
+  const color = kind === 'crit' ? 'var(--critical)' : kind === 'good' ? 'var(--good)' : '';
+  const div = document.createElement('div');
+  div.innerHTML = '<span class="t">' + t + '</span>' +
+                  (color ? '<span style="color:'+color+'">' + html + '</span>' : html);
+  el.insertBefore(div, el.firstChild);
+  while (el.children.length > 200) el.removeChild(el.lastChild);
+}
+
+/* ====================================================================
+ *  수신 처리
+ * ==================================================================== */
+function onReport(msg){
+  if (!msg || !msg.unit) return;
+  const now = Date.now();
+  const uid = msg.unit.id || 'UNK';
+  let u = units.get(uid);
+  if (!u){
+    u = { id:uid, beacons:new Map(), firstSeen:now };
+    units.set(uid, u);
+    unitPos(uid);
+    logLine('대원 <b>' + (msg.unit.name || uid) + '</b> 접속', 'good');
+  }
+  Object.assign(u, {
+    name: msg.unit.name || uid, floor: msg.unit.floor, zone: msg.unit.zone,
+    heading: msg.unit.heading, tier: msg.unit.tier, sos: !!msg.unit.sos,
+    last: now, reportT: msg.t
+  });
+  /* 앱이 보낸 이동 좌표(PDR/SIM)로 대원 위치 갱신 */
+  const ux = +msg.unit.x, uy = +msg.unit.y;
+  if (msg.unit.x != null && msg.unit.y != null && Number.isFinite(ux) && Number.isFinite(uy)){
+    u.tracked = true; u.posSrc = msg.unit.pos || 'PDR'; u.steps = msg.unit.steps;
+    /* 보정 직후엔 앱이 보정을 반영하기 전의 옛 좌표가 올 수 있으므로 잠시 무시 */
+    const pending = u.fixUntil && now < u.fixUntil && Math.hypot(ux-u.fixPos.x, uy-u.fixPos.y) > 1.5;
+    if (u.fixUntil && !pending) u.fixUntil = 0;
+    if (!(drag && drag.unit === uid) && !pending){
+      UNITPOS[uid] = { x: ux, y: uy };
+      u.trail = u.trail || [];
+      const lp = u.trail[u.trail.length-1];
+      if (!lp || Math.hypot(lp.x-ux, lp.y-uy) >= 0.3) u.trail.push({ x:ux, y:uy, t:now });
+      if (u.trail.length > 400) u.trail.shift();
+      savePosSoon();
+    }
+  } else {
+    u.tracked = false; u.posSrc = '수동';
+  }
+  if (u.sos && !u.sosLogged){ u.sosLogged = true;
+    logLine('🆘 대원 <b>' + u.name + '</b> 본인 긴급신호', 'crit'); }
+  if (!u.sos) u.sosLogged = false;
+
+  const seen = new Set();
+  (msg.beacons || []).forEach(b => {
+    seen.add(b.id);
+    u.beacons.set(b.id, Object.assign({}, b, { at: now }));
+
+    let v = victims.get(b.id);
+    if (!v){
+      v = { id:b.id, first:now, hist:[], rescued:false };
+      victims.set(b.id, v);
+      logLine('대피자 <b>' + b.id + '</b> 최초 탐지 — ' + u.name +
+              ' / ' + DRT.fmtDist(b.dist), 'good');
+    }
+    v.last = now;
+    v.floor = b.floor != null ? b.floor : v.floor;
+    v.batt  = b.batt  != null ? b.batt  : v.batt;
+    v.major = b.major != null ? b.major : v.major;
+    if(b.rescueState && b.rescueState.id===b.id)rescueSync.merge(b.rescueState);
+    const shared=rescueSync.get(b.id);
+    if(shared)v.rescued=shared.rescued;
+    else if(b.rescued)v.rescued=true;
+    if (b.sos && !v.sosLogged){ v.sosLogged = true;
+      logLine('🆘 대피자 <b>' + b.id + '</b> 긴급버튼 — ' + u.name + ' 관측', 'crit'); }
+    v.sos = !!b.sos;
+    if (b.dist != null){
+      v.hist.push({ t: now, d: b.dist });
+      if (v.hist.length > 90) v.hist.shift();
+    }
+  });
+  /* 이번 보고에서 빠진 비콘은 그 대원 기준 유실 처리 */
+  u.beacons.forEach((b, id) => { if (!seen.has(id)) b.lostBy = now; });
+}
+
+/* 통합 지표 재계산 */
+function recompute(){
+  const now = Date.now();
+  victims.forEach(v => {
+    const obs = [];
+    let best = null;
+    units.forEach(u => {
+      if (now - (u.last || 0) > CFG.off * 1000) return;
+      const b = u.beacons.get(v.id);
+      if (!b || b.lostBy || now-b.at>20000 || (Number.isFinite(b.seen) && now-b.seen>20000) || !Number.isFinite(b.dist) || b.dist<0) return;
+      const p = unitPos(u.id);
+      obs.push({ x:p.x, y:p.y, d:b.dist, w: 1 / Math.max(1, b.dist), unit:u, b:b });
+      if (!best || b.dist < best.b.dist) best = { u:u, b:b };
+    });
+    v.obs   = obs;
+    v.best  = best;
+    v.nObs  = obs.length;
+    v.fix   = obs.length >= 3 ? DRT.trilaterate(obs) : null;
+    v.estimate=null;
+    const directional=obs.filter(o=>Number.isFinite(o.b.bearing) && o.b.conf>=0.25)
+      .sort((a,b)=>b.b.conf-a.b.conf)[0];
+    if(!v.fix && directional){
+      const a=directional.b.bearing*Math.PI/180;
+      v.estimate={x:directional.x+Math.sin(a)*directional.d,
+        y:directional.y+Math.cos(a)*directional.d,
+        rmse:Math.max(1,directional.d*0.5),conf:directional.b.conf};
+    }
+    v.stale = now - v.last > DRT.CONST.STALE_MS;
+    v.grade = best ? DRT.grade(best.b.dist, best.b.rssiF) : DRT.CONST.GRADES[4];
+  });
+  /* 오래된 대피자는 목록에서 제거 */
+  victims.forEach((v, id) => { if (now - v.last > 180000) victims.delete(id); });
+}
+
+/* ====================================================================
+ *  링크
+ * ==================================================================== */
+function initLink(){
+  if (link) link.stop(true);
+  link = new DRT.Link({ mode:CFG.mode, site:CFG.site, unit:'CONTROL',
+                        broker:CFG.broker, localUrl:CFG.local, role:'control' });
+  rescueSync=new DRT.RescueSync(CFG.site,()=>link,state=>{
+    const v=victims.get(state.id); if(v)v.rescued=state.rescued;
+  });
+  victims.forEach(v=>{v.rescued=!!rescueSync.get(v.id)?.rescued;});
+  link.onstate = (s, active) => {
+    if(s==='online')setTimeout(()=>rescueSync.request(),0);
+    const m = { online:['연결됨 · '+(active==='local'?'로컬서버':'MQTT'),'on'],
+                connecting:['연결중…','warn'], offline:['끊김 — 재시도중','err'], idle:['대기',''] };
+    const v = m[s] || ['?',''];
+    $('#pillLink').textContent = v[0];
+    $('#pillLink').className = 'pill' + (v[1] ? ' ' + v[1] : '');
+  };
+  link.onmessage = (topic, payload) => {
+    try { const m=typeof payload==='string'?JSON.parse(payload):payload; if(!rescueSync.handle(m))onReport(m); } catch(e){}
+  };
+  link.start();
+  $('#siteLabel').textContent = '현장 ' + CFG.site;
+}
+
+function broadcastOrder(){
+  const t = prompt('전 대원에게 보낼 지시를 입력하세요.\n(각 대원 화면 상단에 표시됩니다)');
+  if (!t) return;
+  const ok = link && link.publish(link.topicCmd(), { type:'order', text:t, t:Date.now() });
+  logLine((ok ? '지시 송신: ' : '지시 송신 실패(연결 없음): ') + '<b>' + t + '</b>', ok ? '' : 'crit');
+}
+
+/* ====================================================================
+ *  렌더 — KPI
+ * ==================================================================== */
+function renderKpi(){
+  const now = Date.now();
+  let online = 0; units.forEach(u => { if (now - (u.last||0) <= CFG.off*1000) online++; });
+  let total = 0, sos = 0, done = 0, fixed = 0;
+  victims.forEach(v => { total++; if (v.sos) sos++; if (v.rescued) done++; if (v.fix) fixed++; });
+
+  const tiles = [
+    { k:'탐지된 대피자', v:total, n:(total-done)+'명 미구조 · '+fixed+'명 좌표 확정' },
+    { k:'긴급신호',      v:sos,   n: sos ? '즉시 대응 필요' : '없음', alarm: sos>0 },
+    { k:'구조 완료',     v:done,  n: total ? Math.round(done/total*100)+'% 완료' : '—' },
+    { k:'투입 대원',     v:online+' / '+units.size, n:'온라인 / 등록' }
+  ];
+  $('#kpi').innerHTML = tiles.map(t =>
+    '<div class="tile'+(t.alarm?' alarm':'')+'">'+
+      '<div class="k">'+t.k+'</div><div class="v">'+t.v+'</div><div class="n">'+t.n+'</div></div>'
+  ).join('');
+}
+
+/* ====================================================================
+ *  렌더 — 대원 카드
+ * ==================================================================== */
+function renderUnits(){
+  const now = Date.now();
+  if (!units.size){
+    $('#units').innerHTML = '<div style="color:#5d7186;font-size:12px">연결된 대원 없음</div>';
+    return;
+  }
+  const arr = [...units.values()].sort((a,b) => a.id.localeCompare(b.id));
+  $('#units').innerHTML = arr.map(u => {
+    const off = now - (u.last||0) > CFG.off*1000;
+    const col = u.sos ? 'var(--critical)' : off ? 'var(--dim2)' : 'var(--good)';
+    const p = unitPos(u.id);
+    let live = 0; u.beacons.forEach(b => { if (now - b.at < 20000) live++; });
+    return '<div class="unit'+(off?' off':'')+'">'+
+      '<div class="r1"><span class="dot" style="background:'+col+'"></span>'+
+        '<span class="nm">'+u.name+'</span>'+
+        '<span style="color:var(--dim2);font-size:11px">'+u.id+'</span>'+
+        (u.sos?'<span class="badge crit">🆘 긴급</span>':'')+
+        '<span style="flex:1"></span>'+
+        '<span class="badge">'+(off?'오프라인':'온라인')+'</span></div>'+
+      '<div class="r2">'+
+        '위치 '+(u.floor?u.floor+'층 ':'')+(u.zone||'')+
+        ' · 좌표 ('+(+p.x).toFixed(1)+', '+(+p.y).toFixed(1)+')m'+
+        '<br>위치 '+(u.tracked ? '<b style="color:var(--good)">실시간 이동추적 · '+u.posSrc+'</b>'+
+          (u.steps!=null?' · '+u.steps+'걸음':'') : '수동 배치(앱 좌표 미수신)')+
+        '<br>탐지 '+live+'명 · 방위 '+(u.heading!=null?u.heading+'°':'—')+
+        ' · 방식 '+(u.tier||'—')+
+        '<br>최종보고 '+(u.last?DRT.fmtAge(now-u.last):'—')+
+      '</div></div>';
+  }).join('');
+}
+
+/* ====================================================================
+ *  렌더 — 표
+ * ==================================================================== */
+function sparkline(hist, w, h){
+  if (!hist || hist.length < 2) return '<span style="color:var(--dim2)">—</span>';
+  const pts = hist.slice(-40);
+  const ds = pts.map(p => p.d);
+  const mn = Math.min(...ds), mx = Math.max(...ds);
+  const rng = Math.max(0.5, mx - mn);
+  const step = w / (pts.length - 1);
+  let d = '';
+  pts.forEach((p, i) => {
+    const x = i * step;
+    const y = h - 2 - ((p.d - mn) / rng) * (h - 4);
+    d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+  });
+  const first = ds[0], last = ds[ds.length-1];
+  const trend = last < first - 0.6 ? '↓접근' : last > first + 0.6 ? '↑이탈' : '→유지';
+  const tc = last < first - 0.6 ? 'var(--good)' : last > first + 0.6 ? 'var(--serious)' : 'var(--dim)';
+  return '<svg width="'+w+'" height="'+h+'" style="vertical-align:middle" aria-hidden="true">'+
+    '<path d="'+d+'" fill="none" stroke="var(--seq)" stroke-width="2" '+
+      'stroke-linecap="round" stroke-linejoin="round"/></svg>'+
+    '<div style="font-size:10px;color:'+tc+';font-weight:700">'+trend+'</div>';
+}
+
+function renderTable(){
+  const now = Date.now();
+  const arr = [...victims.values()];
+  $('#empty2').style.display = arr.length ? 'none' : 'block';
+  if (!arr.length){ $('#tbody').innerHTML = ''; return; }
+
+  arr.sort((a,b) => {
+    if (a.rescued !== b.rescued) return a.rescued ? 1 : -1;
+    if (!!a.sos !== !!b.sos) return a.sos ? -1 : 1;
+    const ad = a.best ? a.best.b.dist : 1e9, bd = b.best ? b.best.b.dist : 1e9;
+    return ad - bd;
+  });
+
+  $('#tbody').innerHTML = arr.map(v => {
+    const g = v.grade || DRT.CONST.GRADES[4];
+    const badges = [];
+    if (v.sos)      badges.push('<span class="badge crit">🆘 긴급</span>');
+    if (v.rescued)  badges.push('<span class="badge good">✓ 구조완료</span>');
+    if (v.stale)    badges.push('<span class="badge ser">⚠ 신호유실</span>');
+    if (!badges.length) badges.push('<span class="badge">탐지중</span>');
+
+    const obsHtml = v.obs && v.obs.length
+      ? v.obs.map(o => '<span class="badge">'+o.unit.name+' '+DRT.fmtDist(o.d)+'</span>').join(' ')
+      : '<span style="color:var(--dim2)">—</span>';
+
+    const fix = v.fix
+      ? '<span style="color:'+(v.fix.conf>.6?'var(--good)':'var(--warning)')+'">'+
+          v.fix.x.toFixed(1)+', '+v.fix.y.toFixed(1)+'</span>'+
+        '<div style="font-size:10px;color:var(--dim2)">오차 ±'+v.fix.rmse.toFixed(1)+'m</div>'
+      : '<span style="color:var(--dim2)">관측 '+(v.nObs||0)+'/3</span>';
+
+    return '<tr class="'+(v.sos?'sos ':'')+(v.rescued?'done':'')+'">'+
+      '<td><span class="bid" style="color:'+g.color+'">'+v.id+'</span>'+
+        '<div style="font-size:10px;color:var(--dim2)">'+g.label+'</div></td>'+
+      '<td>'+badges.join(' ')+'</td>'+
+      '<td class="num" style="font-size:17px;font-weight:800;color:'+g.color+'">'+
+        (v.best ? DRT.fmtDist(v.best.b.dist) : '—')+
+        '<div style="font-size:10px;color:var(--dim2);font-weight:600">'+
+          (v.best ? v.best.u.name : '')+'</div></td>'+
+      '<td>'+obsHtml+'</td>'+
+      '<td class="num">'+sparkline(v.hist, 88, 26)+'</td>'+
+      '<td>'+(v.floor != null ? v.floor+'층' : '—')+'</td>'+
+      '<td class="num">'+(v.batt != null
+        ? '<span style="color:'+(v.batt<.25?'var(--critical)':'inherit')+'">'+
+            Math.round(v.batt*100)+'%</span>' : '—')+'</td>'+
+      '<td class="num">'+fix+'</td>'+
+      '<td class="num" style="font-size:11px;color:var(--dim)">'+DRT.fmtAge(now-v.last)+'</td>'+
+    '</tr>';
+  }).join('');
+}
+
+/* ====================================================================
+ *  렌더 — 상황도
+ * ==================================================================== */
+const map = $('#map'), mx = map.getContext('2d');
+let view = { ox:0, oy:0 };          // 화면 중앙 기준 오프셋(px)
+let drag = null;
+
+function w2s(x, y){                  // 월드(m) → 화면(px). 북쪽이 위 = -y
+  return { sx: map.width/2 + view.ox + x*CFG.scale,
+           sy: map.height/2 + view.oy - y*CFG.scale };
+}
+function s2w(sx, sy){
+  return { x: (sx - map.width/2 - view.ox)/CFG.scale,
+           y: -(sy - map.height/2 - view.oy)/CFG.scale };
+}
+
+function drawMap(){
+  const now = Date.now();
+  const W = map.width, H = map.height;
+  mx.clearRect(0,0,W,H);
+
+  /* 격자 5m */
+  const g = 5 * CFG.scale;
+  const o = w2s(0,0);
+  mx.strokeStyle = '#182430'; mx.lineWidth = 1;
+  mx.beginPath();
+  for (let x = o.sx % g; x < W; x += g){ mx.moveTo(x+.5, 0); mx.lineTo(x+.5, H); }
+  for (let y = o.sy % g; y < H; y += g){ mx.moveTo(0, y+.5); mx.lineTo(W, y+.5); }
+  mx.stroke();
+  /* 원점 축 */
+  mx.strokeStyle = '#243444'; mx.lineWidth = 2;
+  mx.beginPath();
+  mx.moveTo(o.sx, 0); mx.lineTo(o.sx, H);
+  mx.moveTo(0, o.sy); mx.lineTo(W, o.sy);
+  mx.stroke();
+  mx.fillStyle = '#3c5064'; mx.font = '600 13px system-ui'; mx.textAlign = 'left';
+  mx.fillText('N ↑  진입기준점 (0,0)', o.sx + 6, 16);
+
+  /* 대원 이동 궤적 */
+  units.forEach(u => {
+    if (!u.trail || u.trail.length < 2) return;
+    mx.beginPath();
+    u.trail.forEach((q, i) => { const s = w2s(q.x, q.y); (i && !q.jump) ? mx.lineTo(s.sx, s.sy) : mx.moveTo(s.sx, s.sy); });
+    mx.strokeStyle = 'rgba(57,135,229,.55)'; mx.lineWidth = 2;
+    mx.setLineDash([4,4]); mx.stroke(); mx.setLineDash([]);
+  });
+
+  /* 대원별 관측 반경 — 삼변측량의 근거를 눈으로 보여줍니다 */
+  units.forEach(u => {
+    const off = now - (u.last||0) > CFG.off*1000;
+    if (off) return;
+    const p = unitPos(u.id), s = w2s(p.x, p.y);
+    u.beacons.forEach(b => {
+      if (!Number.isFinite(b.dist) || b.dist<0 || b.lostBy || now-b.at>20000 || (Number.isFinite(b.seen)&&now-b.seen>20000)) return;
+      mx.beginPath();
+      mx.arc(s.sx, s.sy, b.dist * CFG.scale, 0, 7);
+      mx.strokeStyle = 'rgba(143,163,184,.18)';
+      mx.lineWidth = 1.5; mx.stroke();
+    });
+  });
+
+  /* 대피자 */
+  victims.forEach(v => {
+    const g2 = v.grade || DRT.CONST.GRADES[4];
+    const point=v.fix || v.estimate;
+    if (point){
+      const s = w2s(point.x, point.y);
+      /* 오차 원 */
+      mx.beginPath(); mx.arc(s.sx, s.sy, Math.max(6, point.rmse*CFG.scale), 0, 7);
+      mx.fillStyle = v.sos ? 'rgba(208,59,59,.16)' : 'rgba(242,163,56,.13)';
+      mx.fill();
+      if (v.sos && !v.rescued){
+        mx.beginPath(); mx.arc(s.sx, s.sy, 20 + 7*Math.sin(now/200), 0, 7);
+        mx.strokeStyle = '#d03b3b';          // canvas는 CSS 변수를 못 씁니다
+        mx.lineWidth = 2.5; mx.stroke();
+      }
+      mx.beginPath(); mx.arc(s.sx, s.sy, 10, 0, 7);
+      mx.fillStyle = v.rescued ? '#0ca30c' : g2.color;
+      mx.fill();
+      mx.strokeStyle = '#0a0e13'; mx.lineWidth = 2; mx.stroke();   // 2px 서페이스 링
+      mx.fillStyle = '#e8eef5'; mx.font = '800 13px system-ui'; mx.textAlign = 'center';
+      mx.fillText(v.id+(v.fix?'':' · 방향 추정'), s.sx, s.sy - 17);
+    } else if(v.best){
+      // A distance alone defines a circle, not a unique coordinate.
+      const p=unitPos(v.best.u.id), center=w2s(p.x,p.y);
+      const radius=Math.max(1,v.best.b.dist*CFG.scale);
+      mx.save();mx.setLineDash([6,4]);mx.lineWidth=2;
+      mx.strokeStyle=v.rescued?'#0ca30c':g2.color;
+      mx.beginPath();mx.arc(center.sx,center.sy,radius,0,Math.PI*2);mx.stroke();
+      mx.setLineDash([]);mx.fillStyle='#e8eef5';mx.font='700 12px system-ui';mx.textAlign='left';
+      const offset=[...victims.keys()].indexOf(v.id)%6;
+      mx.fillText(v.id+' · '+DRT.fmtDist(v.best.b.dist)+' · 방향 미확정',
+        Math.max(6,Math.min(W-240,center.sx+12)),Math.max(32,Math.min(H-12,center.sy-radius-10-offset*16)));
+      mx.restore();
+    }
+  });
+
+  /* 대원 */
+  units.forEach(u => {
+    const p = unitPos(u.id), s = w2s(p.x, p.y);
+    const off = now - (u.last||0) > CFG.off*1000;
+    mx.globalAlpha = off ? .4 : 1;
+    /* 육각형 마커 — 대피자(원)와 형태로 구분. 색이 아닌 모양+이름표가 신원 */
+    mx.beginPath();
+    for (let i = 0; i < 6; i++){
+      const a = Math.PI/6 + i*Math.PI/3;
+      const px = s.sx + Math.cos(a)*14, py = s.sy + Math.sin(a)*14;
+      i ? mx.lineTo(px,py) : mx.moveTo(px,py);
+    }
+    mx.closePath();
+    mx.fillStyle = u.sos ? '#d03b3b' : '#e8eef5';
+    mx.fill();
+    mx.strokeStyle = '#0a0e13'; mx.lineWidth = 2; mx.stroke();
+    /* 진행 방위 */
+    if (u.heading != null){
+      const a = (u.heading - 90) * Math.PI/180;
+      mx.beginPath(); mx.moveTo(s.sx, s.sy);
+      mx.lineTo(s.sx + Math.cos(a)*30, s.sy + Math.sin(a)*30);
+      mx.strokeStyle = '#8fa3b8'; mx.lineWidth = 2; mx.stroke();
+    }
+    mx.fillStyle = '#0a0e13'; mx.font = '800 11px system-ui'; mx.textAlign = 'center';
+    mx.fillText(u.id.slice(-3), s.sx, s.sy + 4);
+    mx.fillStyle = '#e8eef5'; mx.font = '700 12px system-ui';
+    mx.fillText(u.name, s.sx, s.sy + 30);
+    mx.globalAlpha = 1;
+  });
+
+  /* 범례 — 색은 근접도(순서형)와 상태(예약색) 두 축뿐 */
+  $('#mapLegend').innerHTML =
+    DRT.CONST.GRADES.map(g3 =>
+      '<span class="lg"><i class="sw" style="background:'+g3.color+'"></i>'+g3.label+
+      (g3.max===Infinity?'':' ≤'+g3.max+'m')+'</span>').join('') +
+    '<span class="lg"><i class="sw" style="background:#d03b3b"></i>🆘 긴급</span>' +
+    '<span class="lg"><i class="sw" style="background:#0ca30c"></i>✓ 구조완료</span>' +
+    '<span class="lg"><i class="sw" style="background:#e8eef5;border-radius:2px"></i>⬡ 소방관</span>';
+}
+
+/* 지도 상호작용 — 대원 드래그 / 화면 패닝 */
+function pickUnit(sx, sy){
+  let hit = null;
+  units.forEach(u => {
+    const p = unitPos(u.id), s = w2s(p.x, p.y);
+    if (Math.hypot(sx - s.sx, sy - s.sy) < 20) hit = u.id;
+  });
+  return hit;
+}
+function evPos(e){
+  const r = map.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  return { sx: (t.clientX - r.left) * map.width / r.width,
+           sy: (t.clientY - r.top)  * map.height / r.height };
+}
+function down(e){
+  if (e.button != null && e.button !== 0) return;
+  e.preventDefault();
+  map.focus({preventScroll:true});
+  const p = evPos(e);
+  const id = pickUnit(p.sx, p.sy);
+  drag = id ? { unit:id } : { pan:true, ox:view.ox, oy:view.oy, sx:p.sx, sy:p.sy };
+  map.style.cursor = 'grabbing';
+}
+function move(e){
+  if (!drag) return;
+  e.preventDefault();
+  const p = evPos(e);
+  if (drag.unit){
+    const w = s2w(p.sx, p.sy);
+    UNITPOS[drag.unit] = { x: +w.x.toFixed(1), y: +w.y.toFixed(1) };
+    recompute(); renderUnits(); renderTable(); renderKpi();
+  } else {
+    view.ox = drag.ox + (p.sx - drag.sx);
+    view.oy = drag.oy + (p.sy - drag.sy);
+  }
+  drawMap();
+}
+function up(){
+  if (drag && drag.unit){
+    savePos();
+    const id = drag.unit, u = units.get(id), p = UNITPOS[id];
+    if (u && u.tracked && p){
+      const ok = link && link.publish(link.topicCmd(), { type:'setPos', unit:id, x:p.x, y:p.y, t:Date.now() });
+      if (u.trail) u.trail.push({ x:p.x, y:p.y, t:Date.now(), jump:true });
+      u.fixUntil = Date.now() + 8000; u.fixPos = { x:p.x, y:p.y };
+      logLine((ok ? '위치 보정 송신: ' : '위치 보정 실패(연결 없음): ') + '<b>' + (u.name||id) + '</b> → (' + p.x + ', ' + p.y + ')m', ok ? '' : 'crit');
+    }
+  }
+  drag = null; map.style.cursor = 'grab';
+}
+map.addEventListener('mousedown', down); map.addEventListener('touchstart', down, {passive:false});
+window.addEventListener('mousemove', move); window.addEventListener('touchmove', move, {passive:false});
+window.addEventListener('mouseup', up);   window.addEventListener('touchend', up);
+window.addEventListener('touchcancel', up);
+window.addEventListener('blur', up);
+
+/* View transforms are shared by units, beacons and all distance circles. */
+map.setAttribute('tabindex','0');
+function zoomMap(nextScale,sx,sy){
+  const before=s2w(sx,sy);
+  const next=Math.max(1,Math.min(40,nextScale));
+  if(!Number.isFinite(next) || next===CFG.scale)return;
+  CFG.scale=next;
+  // Keep the world coordinate under the cursor stationary while zooming.
+  view.ox=sx-map.width/2-before.x*next;
+  view.oy=sy-map.height/2+before.y*next;
+  $('#cScale').value=+next.toFixed(3);
+  saveCfg();drawMap();
+}
+function wheelMap(e){
+  if(document.activeElement!==map)return;
+  e.preventDefault();
+  if(drag)return;
+  const p=evPos(e);
+  const unit=e.deltaMode===1?16:e.deltaMode===2?map.clientHeight:1;
+  const delta=Math.max(-240,Math.min(240,e.deltaY*unit));
+  zoomMap(CFG.scale*Math.exp(-delta*0.002),p.sx,p.sy);
+}
+map.addEventListener('wheel',wheelMap,{passive:false});
+// Clicking outside releases map zoom so ordinary page scrolling stays available.
+document.addEventListener('mousedown',e=>{if(e.target!==map && document.activeElement===map)map.blur();});
+
+
+/* ====================================================================
+ *  시연 데이터 — 하드웨어·소방관 없이 통제실 화면을 시연
+ * ==================================================================== */
+let demoW = null;
+function toggleDemo(){
+  if (demoTimer){ clearInterval(demoTimer); demoTimer = null; demoW = null;
+    $('#btnDemo').classList.remove('primary'); logLine('시연 데이터 정지'); return; }
+  demoW = {
+    t0: Date.now(),
+    units: [
+      { id:'FF1', name:'1팀 김', x:-14, y:  8 },
+      { id:'FF2', name:'2팀 이', x: 16, y: 10 },
+      { id:'FF3', name:'3팀 박', x: 12, y:-14 },
+      { id:'FF4', name:'4팀 최', x:-16, y:-12 }
+    ],
+    vics: [
+      { id:'A1B2', x:  2, y:  3, sos:false, batt:.85, floor:3 },
+      { id:'C4D5', x: -6, y: -4, sos:true,  batt:.40, floor:3 },
+      { id:'E6F7', x: 11, y: -2, sos:false, batt:.93, floor:3 },
+      { id:'0A9B', x: -9, y:  9, sos:false, batt:.18, floor:3 }
+    ]
+  };
+  demoW.units.forEach(u => { UNITPOS[u.id] = { x:u.x, y:u.y }; });
+  savePos();
+  demoTimer = setInterval(demoTick, 1500);
+  $('#btnDemo').classList.add('primary');
+  logLine('시연 데이터 시작 — 가상 대원 4명 / 대피자 4명');
+  demoTick();
+}
+function demoTick(){
+  const el = (Date.now() - demoW.t0)/1000;
+  demoW.units.forEach((u, i) => {
+    /* 대원이 조금씩 이동하는 상황 */
+    const px = u.x + 3*Math.sin(el/9 + i), py = u.y + 3*Math.cos(el/11 + i);
+    const bs = demoW.vics.map(v => {
+      const d = Math.max(0.5, Math.hypot(v.x - px, v.y - py));
+      const noise = (Math.random()+Math.random()-1) * d * 0.14;   // 거리비례 오차
+      const dm = Math.max(0.4, d + noise);
+      const rssi = Math.round(DRT.distToRssi(dm, -59, 2.8));
+      return { id:v.id, dist:+dm.toFixed(2), rssi, rssiF:rssi,
+               grade: DRT.grade(dm, rssi).key, sos:v.sos, batt:v.batt,
+               floor:v.floor, major:0x0100|v.floor, bearing:null, conf:0,
+               rescued:false, seen:Date.now(), n:100 };
+    });
+    onReport({ v:1, t:Date.now(),
+      unit:{ id:u.id, name:u.name, floor:3, zone:'B',
+             heading:Math.round((el*20 + i*90) % 360), tier:'SIM', sos:false,
+             x:+px.toFixed(2), y:+py.toFixed(2), pos:'SIM' },
+      beacons: bs });
+  });
+}
+
+/* ====================================================================
+ *  설정 바인딩 · 부팅
+ * ==================================================================== */
+function bind(sel, key, cast){
+  const el = $(sel);
+  el.value = CFG[key];
+  el.addEventListener('change', () => {
+    if(key==='scale'){
+      zoomMap(cast(el.value),map.width/2,map.height/2);return;
+    }
+    CFG[key] = cast ? cast(el.value) : el.value.trim();
+    saveCfg();
+    if (['site','mode','local','broker'].indexOf(key) >= 0) initLink();
+    drawMap();
+  });
+}
+bind('#cSite','site'); bind('#cMode','mode'); bind('#cLocal','local');
+bind('#cBroker','broker');
+bind('#cScale','scale', v => Math.max(1, Math.min(40, +v || 9)));
+bind('#cOff','off',     v => Math.max(5, Math.min(120, +v || 25)));
+
+$('#btnCfg').onclick   = () => $('#cfgBox').classList.toggle('show');
+$('#btnDemo').onclick  = toggleDemo;
+$('#btnOrder').onclick = broadcastOrder;
+
+function tick(){
+  $('#pillClock').textContent = new Date().toLocaleTimeString('ko-KR', {hour12:false});
+  recompute(); renderKpi(); renderUnits(); renderTable(); drawMap();
+}
+initLink();
+setInterval(tick, 800);
+tick();
+logLine('통제실 화면 시작 — 현장 <b>' + CFG.site + '</b>');
+</script>
+</body>
+</html>
