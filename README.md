@@ -3,6 +3,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Web-0B2E78)
 ![BLE](https://img.shields.io/badge/Bluetooth-BLE%20%7C%20iBeacon-0FB5A7)
 ![Status](https://img.shields.io/badge/Status-Prototype-F2531B)
+<img width="1781" height="853" alt="image" src="https://github.com/user-attachments/assets/164b13fd-5183-4118-bbc8-e58d68244da2" />
 
 > 연기 속에서 보이지 않는 사람도, 신호는 찾을 수 있습니다.
 
